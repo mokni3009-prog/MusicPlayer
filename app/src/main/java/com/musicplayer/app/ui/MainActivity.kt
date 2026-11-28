@@ -1564,6 +1564,22 @@ class MainActivity : FullScreenActivity() {
         }
         d.updateLaterBtn.setOnClickListener { dialog.dismiss() }
         dialog.show()
+        sizeUpdateDialog(dialog)
+    }
+
+    /** v1.0.16 (update-dialog width fix, reported 2026-11-28 19:27): a plain
+     *  android.app.Dialog has a WRAP_CONTENT window — it never gets an
+     *  explicit width, so on some devices (the coach's 720px Android 9
+     *  phone) the window measures the custom content at a near-zero width
+     *  and the dialog collapses into a tall narrow pill with its text
+     *  wrapping one letter per line. Give the window an explicit width —
+     *  90% of the screen, height WRAP_CONTENT — so the centred card always
+     *  renders at a readable width (648px on a 720px-wide screen). Must be
+     *  called AFTER show(), when the window exists. Same fix for both
+     *  update dialogs (available + downloading). */
+    private fun sizeUpdateDialog(dialog: android.app.Dialog) {
+        val width = (resources.displayMetrics.widthPixels * 0.9f).toInt()
+        dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun startUpdate(release: ReleaseInfo) {
@@ -1605,6 +1621,7 @@ class MainActivity : FullScreenActivity() {
             dialog.dismiss()
         }
         dialog.show()
+        sizeUpdateDialog(dialog)
         fun formatMo(bytes: Long): String =
             String.format(java.util.Locale.FRANCE, "%.1f Mo", bytes / 1_000_000.0)
         lifecycleScope.launch {
