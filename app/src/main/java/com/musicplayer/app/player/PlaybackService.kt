@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -418,7 +419,7 @@ class PlaybackService : MediaLibraryService() {
     private fun cancelMediaNotification() {
         try {
             NotificationManagerCompat.from(applicationContext)
-                .cancel(MediaNotification.DEFAULT_NOTIFICATION_ID)
+                .cancel(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID)
         } catch (e: Exception) {
         }
     }
