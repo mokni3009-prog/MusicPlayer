@@ -15,6 +15,15 @@ android {
         targetSdk = 34
         versionCode = 19
         versionName = "1.0.17"
+        // Restrict packaged native libraries to the two ARM ABIs.
+        // This is what actually limits the UNIVERSAL apk: the splits
+        // include() list below only limits the per-ABI split APKs —
+        // without this filter the universal APK bundles every ABI
+        // libVLC ships (x86 + x86_64 too). Verified the hard way:
+        // the first universal build was 219 MB with all four ABIs.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildToolsVersion = "36.0.0"
@@ -22,9 +31,10 @@ android {
     // libVLC ships native libraries for every ABI. Universal APK:
     // ONE file with both ARM ABIs (arm64-v8a + armeabi-v7a) so the
     // same APK installs on 64-bit and 32-bit phones, tablets and TV
-    // boxes. x86/x86_64 are NOT included (no ARM device needs them).
-    // Per-ABI splits are still produced, but only the universal APK
-    // is published on the release.
+    // boxes. The ABI restriction itself lives in the ndk abiFilters
+    // above (the splits include() list alone does NOT limit the
+    // universal APK). Per-ABI splits are still produced, but only
+    // the universal APK is published on the release.
     splits {
         abi {
             isEnable = true
