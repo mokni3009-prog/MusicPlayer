@@ -89,6 +89,9 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
 
       - name: Publish release
+        # v1.0.17-universal: the tag already exists with the arm64 APK
+        # published. Upload ONLY the universal APK so the arm64 asset
+        # stays untouched; the per-ABI splits stay as CI artifacts.
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.17
@@ -125,4 +128,4 @@ jobs:
             picker, not a menu).
 
             Installs over v1.0.16 normally (same release key, no uninstall needed).
-          files: app/build/outputs/apk/release/*.apk
+          files: app/build/outputs/apk/release/*-universal.apk

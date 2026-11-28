@@ -97,18 +97,29 @@ object UpdateChecker {
                         candidates.add(name to a.optString("browser_download_url"))
                     }
                 }
-                // ABI splits: the release holds one APK per architecture
-                // (ZenoPlay-v<version>-<abi>.apk). Pick the one built for
-                // this device's ABI. The exact "-<abi>.apk" match matters:
-                // a plain "x86" substring would also match "x86_64".
-                // The "-<abi>-release.apk" form is kept for old releases.
-                outer@ for (abi in Build.SUPPORTED_ABIS) {
-                    for ((name, url) in candidates) {
-                        if (name.contains("-$abi.apk", ignoreCase = true) ||
-                            name.contains("-$abi-release.apk", ignoreCase = true)
-                        ) {
-                            apkUrl = url
-                            break@outer
+                // Universal APK first: the release now ships ONE APK
+                // with both ARM ABIs (ZenoPlay-v<version>-universal.apk)
+                // — it installs on every ARM device, 64-bit and 32-bit.
+                // Prefer it over the per-ABI splits when present.
+                val universal = candidates.firstOrNull { (name, _) ->
+                    name.contains("-universal.apk", ignoreCase = true)
+                }
+                if (universal != null) {
+                    apkUrl = universal.second
+                } else {
+                    // ABI splits: the release holds one APK per architecture
+                    // (ZenoPlay-v<version>-<abi>.apk). Pick the one built for
+                    // this device's ABI. The exact "-<abi>.apk" match matters:
+                    // a plain "x86" substring would also match "x86_64".
+                    // The "-<abi>-release.apk" form is kept for old releases.
+                    outer@ for (abi in Build.SUPPORTED_ABIS) {
+                        for ((name, url) in candidates) {
+                            if (name.contains("-$abi.apk", ignoreCase = true) ||
+                                name.contains("-$abi-release.apk", ignoreCase = true)
+                            ) {
+                                apkUrl = url
+                                break@outer
+                            }
                         }
                     }
                 }

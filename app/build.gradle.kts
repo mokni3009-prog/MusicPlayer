@@ -13,20 +13,24 @@ android {
         applicationId = "com.musicplayer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
+        versionCode = 19
         versionName = "1.0.17"
     }
 
     buildToolsVersion = "36.0.0"
 
-    // libVLC ships native libraries for every ABI — split the APK per ABI
-    // so each device downloads only its own native code.
+    // libVLC ships native libraries for every ABI. Universal APK:
+    // ONE file with both ARM ABIs (arm64-v8a + armeabi-v7a) so the
+    // same APK installs on 64-bit and 32-bit phones, tablets and TV
+    // boxes. x86/x86_64 are NOT included (no ARM device needs them).
+    // Per-ABI splits are still produced, but only the universal APK
+    // is published on the release.
     splits {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = false
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = true
         }
     }
 
