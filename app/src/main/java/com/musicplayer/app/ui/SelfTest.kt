@@ -5,6 +5,7 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.StatFs
@@ -490,6 +491,22 @@ object SelfTest {
                 if (!wasPlaying) PlayerConnection.togglePlayPause()
             } else {
                 if (controller.isPlaying) PlayerConnection.togglePlayPause()
+            }
+            // v1.0.17 (zombie notification): the probe itself played a
+            // track and left a paused notification behind when nothing
+            // was playing before it (20:17 screenshot: paused "Haka
+            // N3ich" notification, still there after the app was
+            // closed). The user never asked to hear music, so the test
+            // cleans up its own notification; the service waits 1 s
+            // before cancelling so the async pause event settles first.
+            if (!wasPlaying) {
+                try {
+                    context.startService(
+                        Intent(context, PlaybackService::class.java)
+                            .setAction(PlaybackService.ACTION_CANCEL_NOTIFICATION_IF_IDLE)
+                    )
+                } catch (e: Exception) {
+                }
             }
             val result = if (advanced) {
                 CheckResult("playback", Status.PASS, "position advanced ${pos1}ms -> ${pos2}ms")

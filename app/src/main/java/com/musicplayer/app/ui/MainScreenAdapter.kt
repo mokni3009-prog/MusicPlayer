@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
+import android.view.Gravity
 import androidx.recyclerview.widget.RecyclerView
 import com.musicplayer.app.R
 import com.musicplayer.app.data.Category
@@ -191,7 +192,9 @@ class MainScreenAdapter(
                 if (index >= 0) callbacks.onTrackClick(song, index)
             }
             binding.moreButton.setOnClickListener { v ->
-                val popup = PopupMenu(v.context, v)
+                // v1.0.17: same right-edge clipping as the song ⋮ menu
+                // (SongAdapter) — END gravity keeps the menu on screen.
+                val popup = PopupMenu(v.context, v, Gravity.END)
                 popup.menu.add(R.string.add_to_playlist)
                 popup.menu.add(R.string.play_next)
                 popup.setOnMenuItemClickListener { menuItem ->

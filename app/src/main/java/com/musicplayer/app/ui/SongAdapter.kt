@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
+import android.view.Gravity
 import androidx.recyclerview.widget.RecyclerView
 import com.musicplayer.app.R
 import com.musicplayer.app.data.AlbumArtLoader
@@ -105,7 +106,14 @@ class SongAdapter(
         b.root.setOnClickListener { onClick(song, position) }
         b.moreButton.setOnClickListener { v ->
             val ctx = v.context
-            val popup = PopupMenu(ctx, v)
+            // v1.0.17: the ⋮ button sits at the right screen edge, so a
+            // PopupMenu with the default (START) gravity opens rightward
+            // and runs off-screen — its items were cut off on a 720px
+            // phone (reported 2026-11-28 20:07). END gravity aligns the
+            // menu's right edge with the anchor's right edge, so it
+            // opens leftward and stays on screen (also correct in RTL:
+            // END is the anchor's screen-edge side there too).
+            val popup = PopupMenu(ctx, v, Gravity.END)
             if (onRemove != null) {
                 popup.menu.add(ctx.getString(R.string.remove_from_playlist))
             } else {

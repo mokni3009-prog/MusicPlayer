@@ -103,6 +103,16 @@ class PlaybackService : MediaLibraryService() {
         const val ACTION_NOTIFICATION_NEXT = "com.musicplayer.app.NOTIFICATION_NEXT"
 
         /**
+         * v1.0.17: cancel the playback notification when nothing is
+         * playing (handled in onStartCommand — used by the self-test,
+         * whose probe leaves a paused notification behind when nothing
+         * was playing before it). Never stops the service itself: the
+         * test UI still needs the session for its later checks.
+         */
+        const val ACTION_CANCEL_NOTIFICATION_IF_IDLE =
+            "com.musicplayer.app.CANCEL_NOTIFICATION_IF_IDLE"
+
+        /**
          * Whether the CURRENT ExoPlayer was built with the custom
          * renderers factory (spectrum + gain stage). Null = no player has
          * been built yet in this process. Set wherever a player is built;
@@ -114,6 +124,17 @@ class PlaybackService : MediaLibraryService() {
         private const val SLEEP_FADE_MS = 10_000L
         private const val TICK_MS = 250L
         private const val SAVE_POSITION_EVERY_MS = 5_000L
+
+        /**
+         * v1.0.17 (zombie notification, still there on v1.0.16): how long
+         * the service waits after the last MediaSession controller
+         * disconnects before cleaning up a paused notification on its
+         * own. 5 s covers a config change (the new activity reconnects
+         * in well under a second) and a slow controller connect at
+         * launch, while the notification is gone soon after the user
+         * actually leaves the app.
+         */
+        private const val IDLE_CLEANUP_GRACE_MS = 5_000L
     }
 
     private var player: ExoPlayer? = null
@@ -136,6 +157,19 @@ class PlaybackService : MediaLibraryService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastSaveMs = 0L
     private var lastTickMs = 0L
+
+    /**
+     * v1.0.17 (zombie notification): when a MediaSession controller was
+     * last seen connected. The ticker refreshes it while any controller
+     * (app UI, Android Auto, Assistant, widget) is connected; once it
+     * goes stale AND nothing is playing, the paused notification is
+     * cleaned up on its own (see the ticker) — the user must not need
+     * the X button for a notification that only exists because the app
+     * was closed. Initialised at service start so a freshly started
+     * service (widget action, alarm stop, START_STICKY restart) gets
+     * the same grace window.
+     */
+    private var lastControllerSeenMs = 0L
     private var listenSecondsAccum = 0L
     private var currentTrackListenedMs = 0L
     private var currentTrackId: Long = -1L
@@ -248,6 +282,39 @@ class PlaybackService : MediaLibraryService() {
                     lastSaveMs = now
                     saveResumeState()
                 }
+            }
+            // v1.0.17 (zombie notification, still there on v1.0.16):
+            // the paused notification must go away BY ITSELF once the
+            // app is gone and nothing is playing — not wait for X.
+            // Why v1.0.16 did not do this: its gates only block
+            // RE-posts (onUpdateNotification, nudge) and handle the
+            // swipe-from-recents case (onTaskRemoved). But the
+            // notification at 20:17 was never a re-post: the self-test
+            // probe legitimately played a track and left the player
+            // PAUSED with a non-empty timeline, and the user then closed
+            // the app with Back/Home — no swipe, so onTaskRemoved never
+            // fired, and the service (a started foreground service)
+            // simply lingered with its paused notification. Rule: a
+            // controller is connected while the app UI (or Auto /
+            // Assistant / widget) is alive; once no controller has been
+            // seen for the grace period and nothing is playing, cancel
+            // the notification and stop the service. An alarm keeps
+            // ringing (it is a foreground service of its own).
+            try {
+                val controllers = session?.connectedControllers
+                if (!controllers.isNullOrEmpty()) {
+                    lastControllerSeenMs = now
+                } else if (now - lastControllerSeenMs > IDLE_CLEANUP_GRACE_MS &&
+                    !isPlayingNow() && !alarmRinging
+                ) {
+                    cancelMediaNotification()
+                    try {
+                        stopSelf()
+                    } catch (e: Exception) {
+                    }
+                }
+            } catch (e: Exception) {
+                // The idle cleanup must never break the ticker.
             }
             lastTickMs = now
             mainHandler.postDelayed(this, TICK_MS)
@@ -413,7 +480,12 @@ class PlaybackService : MediaLibraryService() {
 
     /** True while music is actually sounding (Media3 or VLC engine). */
     private fun isPlayingNow(): Boolean =
-        (player?.isPlaying == true) || VlcEngine.active
+        // v1.0.17: VlcEngine.active stays true while a VLC track is
+        // loaded but PAUSED (pause() never clears it — only stop()
+        // does), so the old `|| VlcEngine.active` made a paused VLC
+        // track count as "playing" and defeated onTaskRemoved and the
+        // idle cleanup below. isPlaying reads the real player state.
+        (player?.isPlaying == true) || VlcEngine.isPlaying
 
     /** Removes the media notification from the shade, unconditionally. */
     private fun cancelMediaNotification() {
@@ -1089,6 +1161,25 @@ class PlaybackService : MediaLibraryService() {
             closeFromNotification()
             return super.onStartCommand(intent, flags, startId)
         }
+        // v1.0.17 (self-test cleanup): cancel the playback notification
+        // when nothing is playing. The check runs 1 s later on purpose:
+        // the probe pauses through the MediaController, whose pause
+        // event is asynchronous — cancelling immediately could let the
+        // manager's pause-update re-post after our cancel. Never stops
+        // the service itself: the test UI still needs the session for
+        // its later checks (the ticker idle cleanup stops it once the
+        // app is actually gone).
+        if (intent?.action == ACTION_CANCEL_NOTIFICATION_IF_IDLE) {
+            mainHandler.postDelayed({
+                try {
+                    if (!isPlayingNow() && !alarmRinging) {
+                        cancelMediaNotification()
+                    }
+                } catch (e: Exception) {
+                }
+            }, 1_000L)
+            return super.onStartCommand(intent, flags, startId)
+        }
         // Notification buttons (v1.0.14): handled here, directly on the
         // service's own player + VLC engine, so they work even when the
         // app UI is destroyed (the activity's MediaController is dead
@@ -1750,6 +1841,11 @@ class PlaybackService : MediaLibraryService() {
         } catch (e: Exception) {
         }
         lastTickMs = System.currentTimeMillis()
+        // v1.0.17 (zombie notification): a freshly started service gets
+        // the idle-cleanup grace window from the start — a widget action
+        // or a START_STICKY restart must not be cleaned up in the same
+        // tick it was born in.
+        lastControllerSeenMs = lastTickMs
         mainHandler.post(ticker)
         // v1.0.16 (zombie notification): a freshly started service has
         // an empty timeline and nothing playing — it must never inherit
